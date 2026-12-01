@@ -1,5 +1,14 @@
 @php
-	$showAuto = !session('newsletter_popup_shown');
+	$alreadySubscribed = false;
+	if (auth()->check()) {
+		$user = auth()->user();
+		$alreadySubscribed = ((string) ($user->news ?? '') === '1')
+			|| app(\App\Services\NewsletterSubscriptionService::class)->isSubscribed((string) ($user->email ?? ''));
+		if ($alreadySubscribed && ! session('newsletter_popup_shown')) {
+			session()->put('newsletter_popup_shown', true);
+		}
+	}
+	$showAuto = ! session('newsletter_popup_shown') && ! $alreadySubscribed;
 	$waitForIntro = should_show_home_intro();
 	$showMessage = session('newsletter_message');
 	$showErrors = $errors->has('subscriber_email');
@@ -239,6 +248,15 @@
 	const waitForIntro = overlay && overlay.getAttribute('data-wait-intro') === '1';
 	const showMessage = overlay && overlay.getAttribute('data-show-message') === '1';
 	const showErrors = overlay && overlay.getAttribute('data-show-errors') === '1';
+	const STORAGE_KEY = 'moruzzi_newsletter_popup_dismissed';
+
+	function wasDismissedLocally() {
+		try { return localStorage.getItem(STORAGE_KEY) === '1'; } catch (e) { return false; }
+	}
+
+	function markDismissedLocally() {
+		try { localStorage.setItem(STORAGE_KEY, '1'); } catch (e) {}
+	}
 
 	function showNewsletter() {
 		if (!overlay) return;
@@ -252,6 +270,7 @@
 		overlay.classList.remove('show');
 		overlay.setAttribute('aria-hidden', 'true');
 		document.body.classList.remove('newsletter-open');
+		markDismissedLocally();
 		fetch(dismissUrl, { method: 'GET', credentials: 'same-origin' }).catch(function(){});
 	}
 
@@ -289,15 +308,15 @@
 	}
 
 	function markAsShown() {
+		markDismissedLocally();
 		fetch(dismissUrl, { method: 'GET', credentials: 'same-origin' }).catch(function(){});
 	}
 
-	if (autoShow) {
+	// Auto-show solo se non già iscritto (server) e non già chiuso in questo browser (localStorage).
+	if (autoShow && !wasDismissedLocally()) {
 		whenContentIsVisible(function () {
 			scheduleAutoShow(waitForIntro ? 1200 : 2000);
-			// Segna come "mostrato" per la sessione già alla prima apertura
-			// automatica, così non riappare ad ogni cambio pagina anche se
-			// l'utente naviga senza chiuderlo esplicitamente.
+			// Segna come "mostrato" già alla prima apertura automatica.
 			markAsShown();
 		});
 	}

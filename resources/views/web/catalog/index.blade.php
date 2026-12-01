@@ -503,8 +503,9 @@
     const baseUrl = '{{ locale_route("catalog.load") }}';
     const sessionUrl = '{{ locale_route("catalog.session") }}';
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content;
-    const categoryId = @json(request()->query('category'));
-    const searchQuery = @json(request()->query('q', ''));
+    {{-- Su URL SEO (.html) non c'è ?category=: usare l'entity_id della categoria in view --}}
+    const categoryId = @json(isset($category) && $category ? (string) $category->entity_id : null);
+    const searchQuery = @json($searchQuery ?? '');
 
     let currentPage = 1;
     let loading = false;
